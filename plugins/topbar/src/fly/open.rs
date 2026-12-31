@@ -140,8 +140,9 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
         let class = wide("topbar_fly");
         // the macOS style: glass, so not layered (DWM blurs only behind plain windows), and no fade: it is there at once
         let glass = fly_glass(k);
+        let acrylic = fly_acrylic(k);
         // with Windows' animation effects off the flyout is there opaque at its place at once
-        let animate = !glass && winrust_common::motion::enabled();
+        let animate = !glass && !acrylic && winrust_common::motion::enabled();
         // Compute geometry and create the flyout in PER_MONITOR_AWARE_V2 at the main bar monitor's live DPI:
         // topbar is system-DPI-aware, so after a live display-scale change barmon::rect() is virtualized while
         // the flyout window itself runs in physical pixels at the new DPI.
@@ -187,6 +188,11 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             }
             if glass {
                 crate::mac_glass(hw); // also tells Windows not to round the window: the glass has its own corners
+            } else if acrylic {
+                let round: i32 = 2; // DWMWCP_ROUND: crisp rounded corners on the acrylic backdrop
+                windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(hw, 33, &round as *const i32 as _, 4);
+                let alpha = (winrust_common::style::bar_opacity().clamp(0, 99) as u16 * 120 / 100 + 110).min(230) as u8;
+                i18n::style::set_glass(hw, pal().bg, Some(alpha));
             } else {
                 SetLayeredWindowAttributes(hw, 0, if animate { 0 } else { crate::paint::atmosphere::fade(1.0) }, LWA_ALPHA); // starts invisible, anim_step fades it in
             }
@@ -206,7 +212,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             FIN_TOP.set(at_top());
             T0.set(now_ms());
             ICON_WAIT.set(false);
-            if !glass {
+            if !glass && !acrylic {
                 let d = menus::desktop::current(k).map_or_else(|| rr(winrust_common::style::MENU_CORNER_D), |look| look.diameter(16));
                 let rgn = if w7 { start_region(w, h) } else { CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d) };
                 SetWindowRgn(hw, rgn, 1);

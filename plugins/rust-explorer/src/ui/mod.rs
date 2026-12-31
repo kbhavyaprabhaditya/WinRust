@@ -42,7 +42,7 @@ mod tests;
 
 pub(crate) use dialog_dpi::*;
 pub(crate) use frame::freeze;
-pub use frame::{dark_mode, dark_title, show_painted, restyle, style_browser_list, style_list};
+pub use frame::{acrylic_enabled, apply_acrylic, dark_mode, dark_title, show_painted, restyle, style_browser_list, style_list};
 pub use thumb_rename::{DETAILS_ROW_H, ROW_H, begin_rename, clamp_rename_pos, end_rename, row_height};
 pub(crate) use thumb_rename::*;
 pub use list_draw::{list_draw};
@@ -85,7 +85,7 @@ pub use winrust_common::style::{pal, ui_face};
 // sunk surfaces: darker than the window on the dark styles, white on the light one
 // a background the user picked is used as is: darkened, a white one turned grey (#355)
 pub(crate) fn own_bg() -> bool { winrust_common::style::custom_colors().is_some_and(|c| c[0] != u32::MAX) }
-pub fn listbg() -> u32 { if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
+pub fn listbg() -> u32 { if acrylic_enabled() { 0x0000_0000 } else if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
 pub fn pill() -> u32 { if own_bg() { mix(pal().bg, pal().text, 0.06) } else if winrust_common::style::style().light() { mix(pal().bg, pal().text, 0.06) } else { mix(pal().bg, 0, 0.35) } }
 pub fn off() -> u32 { mix(pal().dim, pal().bg, 0.45) }
 

@@ -119,7 +119,7 @@ pub(super) fn opening_opacity(now: u64) -> f32 {
 pub(super) unsafe fn anim_step(hw: HWND) {
     let now = now_ms();
     let (g, gt0, gpos) = GHOST.get();
-    let glass = (hw == FH.get() && FLY.get().is_some_and(fly_glass)) || (GetWindowLongPtrW(hw, GWL_EXSTYLE) & WS_EX_LAYERED as isize) == 0;
+    let glass = (hw == FH.get() && FLY.get().is_some_and(|k| fly_glass(k) || fly_acrylic(k))) || (GetWindowLongPtrW(hw, GWL_EXSTYLE) & WS_EX_LAYERED as isize) == 0;
     if glass {
         if hw == g {
             kill_ghost();

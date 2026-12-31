@@ -110,13 +110,14 @@ pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     BUSY.set(false);
     // Keep the many antialiased GDI+ writes in a CPU-accessible DIB.
     let glass = fly_glass(k);
+    let acrylic = !glass && fly_acrylic(k);
     let needs_dib = matches!(k, Kind::Start | Kind::Menu | Kind::Quick | Kind::Volume | Kind::Mixer | Kind::Brightness) || glass;
     let mut canvas = CANVAS.take();
     if !canvas.resize(wdc, cr.right, cr.bottom, needs_dib) { EndPaint(hw, &ps); return; }
     let (dc, bits) = (canvas.dc, canvas.bits);
     let clean = SaveDC(dc); // a painter may leave a clip or colours behind
-    if k == Kind::Start && !glass {
-        // only what is out of date is drawn: under a moving pointer, a few rows (glass is presented as a whole)
+    if k == Kind::Start && !glass && !acrylic {
+        // only what is out of date is drawn: under a moving pointer, a few rows (glass/acrylic are presented as a whole)
         IntersectClipRect(dc, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right, ps.rcPaint.bottom);
     }
     PatBlt(dc, 0, 0, cr.right, cr.bottom, BLACKNESS); // the smooth corners blend with what is under them
@@ -129,6 +130,8 @@ pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     panel_keys::ring(dc, k);
     if glass {
         crate::liquid::present(hw, dc, bits, cr.right, cr.bottom);
+    } else if acrylic && !bits.is_null() {
+        present_acrylic(hw, dc, bits, cr.right, cr.bottom);
     } else {
         BitBlt(wdc, 0, 0, cr.right, cr.bottom, dc, 0, 0, SRCCOPY);
     }
@@ -142,12 +145,45 @@ pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     EndPaint(hw, &ps);
 }
 
+/// Presents an acrylic Start menu via UpdateLayeredWindow: pixels untouched by GDI keep the tinted translucent alpha
+/// so Windows' ACCENT_ENABLE_ACRYLICBLURBEHIND shows through cleanly, while GDI-drawn text and icons become opaque.
+unsafe fn present_acrylic(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32) {
+    use windows_sys::Win32::Foundation::{POINT, SIZE};
+    use windows_sys::Win32::Graphics::Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
+    if bits.is_null() || w <= 0 || h <= 0 {
+        return;
+    }
+    let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
+    for p in frame.iter_mut() {
+        if (*p >> 24) == 0 && (*p & 0x00FF_FFFF) != 0 {
+            *p |= 0xFF00_0000;
+        }
+    }
+    let mut wr: RECT = zeroed();
+    GetWindowRect(hwnd, &mut wr);
+    let size = SIZE { cx: w, cy: h };
+    let src = POINT { x: 0, y: 0 };
+    let dst = POINT { x: wr.left, y: wr.top };
+    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+    UpdateLayeredWindow(hwnd, null_mut(), &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
+}
+
 unsafe fn paint_panel(hw: HWND, k: Kind, canvas: &mut crate::surface::Surface, cr: RECT, glass: bool) {
     let (dc, bits) = (canvas.dc, canvas.bits);
     let win7_start = k == Kind::Start && crate::start_win7();
+    let acrylic = !glass && fly_acrylic(k);
     let _pb = crate::liquid::Span::new("  p-base");
     if glass {
         crate::liquid::base(hw, bits, cr.right, cr.bottom, glass_radius(k), crate::liquid::Mat::Panel, false);
+    } else if acrylic {
+        let d = rr(winrust_common::style::MENU_CORNER_D);
+        let bg = pal().bg;
+        let alpha = (winrust_common::style::bar_opacity().clamp(0, 99) as u32 * 80 / 100 + 130).min(210);
+        let bg_argb = (alpha << 24) | ((bg & 255) << 16) | (bg & 0xFF00) | ((bg >> 16) & 255);
+        let edge_c = mix(bg, pal().text, 0.14);
+        let edge_argb = (0x88u32 << 24) | ((edge_c & 255) << 16) | (edge_c & 0xFF00) | ((edge_c >> 16) & 255);
+        fill_outline_alpha(dc, cr, bg_argb, edge_argb, 1.0, d);
     } else {
         let d = rr(winrust_common::style::MENU_CORNER_D);
         fill(dc, cr, if style().light() { mix(pal().bg, pal().dim, 0.3) } else { mix(pal().bg, pal().text, 0.12) }, d);

@@ -118,8 +118,10 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     let dc = FRAME.with(|f| f.get(wdc, cr.right, cr.bottom));
     if dc.is_null() { EndPaint(hwnd, &ps); return; }
     BUSY.set(false);
-    fill_rect_solid(dc, &cr, pal().bg);
-    winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
+    fill_rect_solid(dc, &cr, if acrylic_enabled() { 0x0000_0000 } else { pal().bg });
+    if !acrylic_enabled() {
+        winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
+    }
     SetBkMode(dc, TRANSPARENT as i32);
     let l = layout(cr.right, labels.len());
     let hot = HOT.get();

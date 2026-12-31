@@ -18,10 +18,12 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     let dc = FRAME.with(|f| f.get(wdc, cr.right, cr.bottom));
     if dc.is_null() { EndPaint(hwnd, &ps); return; }
     BUSY.set(false);
-    let bg = CreateSolidBrush(pal().bg);
+    let bg = CreateSolidBrush(if acrylic_enabled() { 0x0000_0000 } else { pal().bg });
     FillRect(dc, &cr, bg);
     DeleteObject(bg);
-    winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
+    if !acrylic_enabled() {
+        winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
+    }
     SetBkMode(dc, TRANSPARENT as i32);
     let (f_txt, f_head, f_glyph, f_small) = (kept_font(13, 400, ui_face()) as HFONT, kept_font(12, 600, ui_face()) as HFONT, kept_font(16, 400, winrust_common::style::icon_face()) as HFONT, kept_font(11, 400, ui_face()) as HFONT);
     let f_pin = kept_font(11, 400, winrust_common::style::icon_face()) as HFONT;

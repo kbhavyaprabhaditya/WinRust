@@ -42,8 +42,10 @@ pub unsafe fn paint_status(h: HWND) {
         let mut hr: RECT = std::mem::zeroed();
         if !hdr.is_null() && IsWindowVisible(hdr) != 0 && GetClientRect(hdr, &mut hr) != 0 && hr.bottom > 0 {
             let hg = rc(nw, top, right, (top + hr.bottom).min(bottom));
-            fill(dc, hg, pal().bg, 0);
-            winrust_common::style::backdrop(dc, hg, sc(100) as f32 / 100.0);
+            fill(dc, hg, if acrylic_enabled() { 0x0000_0000 } else { pal().bg }, 0);
+            if !acrylic_enabled() {
+                winrust_common::style::backdrop(dc, hg, sc(100) as f32 / 100.0);
+            }
         }
         // the drag box of a margin drag also covers the margin strip between the pane and the list
         if let Some(mr) = marquee_rect_for(list) {
@@ -55,10 +57,12 @@ pub unsafe fn paint_status(h: HWND) {
     }
 
     let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
-    let bg = CreateSolidBrush(pal().bg);
+    let bg = CreateSolidBrush(if acrylic_enabled() { 0x0000_0000 } else { pal().bg });
     FillRect(dc, &strip, bg);
     DeleteObject(bg);
-    winrust_common::style::backdrop(dc, strip, sc(100) as f32 / 100.0);
+    if !acrylic_enabled() {
+        winrust_common::style::backdrop(dc, strip, sc(100) as f32 / 100.0);
+    }
     fill(dc, rc(0, strip.top, cr.right, strip.top + 1), pal().line, 0); // hairline above the status line
     let snap = ST.with(|c| {
         c.try_borrow().ok().map(|s| {

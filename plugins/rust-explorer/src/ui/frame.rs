@@ -4,6 +4,35 @@ use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 
 // ---------- window frame ----------
 
+/// Whether normal Explorer windows use native Windows 11 Acrylic backdrop (dark styles when bar opacity < 100).
+pub fn acrylic_enabled() -> bool {
+    let st = winrust_common::style::style();
+    !st.light() && !st.glass() && st != winrust_common::style::Style::Win98 && winrust_common::style::bar_opacity() < 100
+}
+
+#[repr(C)]
+struct Margins { left: i32, right: i32, top: i32, bottom: i32 }
+
+#[link(name = "dwmapi")]
+unsafe extern "system" {
+    fn DwmExtendFrameIntoClientArea(hwnd: HWND, margins: *const Margins) -> i32;
+}
+
+/// Applies (or removes) Windows 11 Acrylic (DWMSBT_TRANSIENTWINDOW) across the full client area of a main Explorer window.
+pub fn apply_acrylic(h: HWND) {
+    unsafe {
+        let on = acrylic_enabled();
+        let margins = if on {
+            Margins { left: -1, right: -1, top: -1, bottom: -1 }
+        } else {
+            Margins { left: 0, right: 0, top: 0, bottom: 0 }
+        };
+        DwmExtendFrameIntoClientArea(h, &margins);
+        let backdrop: i32 = if on { 3 /* DWMSBT_TRANSIENTWINDOW (Acrylic) */ } else { 1 /* DWMSBT_NONE */ };
+        DwmSetWindowAttribute(h, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &backdrop as *const _ as _, 4);
+    }
+}
+
 /// Dark title bar in the bar's colours, rounded corners.
 pub fn dark_title(h: HWND) {
     unsafe {
@@ -86,9 +115,11 @@ pub unsafe fn restyle(h: HWND) {
         DeleteObject(f as HGDIOBJ);
     }
     dark_title(h);
+    apply_acrylic(h);
     dark_mode();
     // the window class was registered with the old background brush (shows while a pane resizes)
-    let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
+    let bg_c = if acrylic_enabled() { 0x0000_0000 } else { pal().bg };
+    let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(bg_c) as isize);
     DeleteObject(old as HGDIOBJ);
     RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
